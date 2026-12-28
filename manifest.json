@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "FliptheBar",
+  "version": "1.0.0",
+  "description": "Wechsle sync-sicher (Windows & Mac) zwischen verschiedenen Lesezeichenleisten über Ordner unter Weitere Lesezeichen.",
+  "permissions": [
+    "bookmarks"
+  ],
+  "action": {
+    "default_popup": "src/popup.html",
+    "default_title": "FliptheBar",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
