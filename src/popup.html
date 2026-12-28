@@ -3,53 +3,57 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FliptheBar</title>
+    <title>Flip the Bar</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <div class="container">
       <header class="header">
-        <div class="header-title">
-          <svg
-            class="header-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-          </svg>
-          <h1>FliptheBar</h1>
-          <span id="active-bar-header" class="header-active-bar hidden"></span>
+        <div class="header-left">
+          <img
+            src="../icons/icon.svg"
+            alt="Flip the Bar"
+            class="brand-icon"
+            width="28"
+            height="28"
+          />
+          <h1>Flip the Bar</h1>
+          <span id="active-bar-header" class="header-active-pill hidden"></span>
         </div>
-        <button
-          id="open-manager-btn"
-          class="icon-btn"
-          type="button"
-          title="Ordner im Lesezeichen-Manager öffnen"
-          aria-label="Ordner im Lesezeichen-Manager öffnen"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+        <div class="header-actions">
+          <button
+            id="open-manager-btn"
+            class="icon-btn"
+            type="button"
+            title="Ordner im Lesezeichen-Manager öffnen"
+            aria-label="Ordner im Lesezeichen-Manager öffnen"
           >
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-          </svg>
-        </button>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+            </svg>
+          </button>
+        </div>
       </header>
+
+      <div class="header-divider" aria-hidden="true"></div>
 
       <div id="status-banner" class="status-banner hidden" role="status"></div>
 
       <main class="bar-list-wrapper">
-        <ul id="bar-list" class="bar-list" role="listbox" aria-label="Verfügbare Lesezeichenleisten"></ul>
+        <ul
+          id="bar-list"
+          class="bar-list"
+          role="listbox"
+          aria-label="Verfügbare Lesezeichenleisten"
+        ></ul>
       </main>
 
       <footer class="footer">
@@ -62,12 +66,18 @@
             autocomplete="off"
           />
           <button type="submit" class="btn-primary">Anlegen</button>
-          <button type="button" id="cancel-create-btn" class="btn-ghost" aria-label="Abbrechen">
+          <button
+            type="button"
+            id="cancel-create-btn"
+            class="btn-ghost"
+            aria-label="Abbrechen"
+          >
             ✕
           </button>
         </form>
         <button id="show-create-btn" class="add-bar-btn" type="button">
-          <span aria-hidden="true">+</span> Neue Leiste erstellen
+          <span class="add-plus" aria-hidden="true">+</span>
+          <span>Neue Leiste erstellen</span>
         </button>
       </footer>
     </div>
