@@ -14,6 +14,7 @@ Klassische Bookmark-Bar-Switcher speichern die aktive Leiste lokal über die num
 2. **Atomarer Browser-Sync:** Dieser Marker reist direkt im Lesezeichen-Baum per Chrome Sync mit. Wechselt man auf dem Mac von *Standard* auf *Arbeit*, erkennt Windows beim nächsten Klick sofort, dass *Arbeit* aktiv ist – selbst nach einer Neuinstallation oder dem Umbenennen von Ordnern.
 3. **Unterordner bleiben 100 % erhalten:** Alle Lesezeichen und verschachtelten Ordnerstrukturen werden nativ über `chrome.bookmarks.move` verschoben (niemals kopiert oder neu aufgebaut).
 4. **Selbstheilung bei Sync-Konflikten:** Falls Offline-Nutzung auf zwei Geräten doppelte leere `Lesezeichenleisten`-Ordner oder doppelte Marker erzeugt, bereinigt die Erweiterung diese automatisch anhand des Inhalts und Zeitstempels.
+5. **Abbruchsicherer Wechsel:** Der Wechsel läuft im Service Worker und nicht im Popup. Wird er trotzdem unterbrochen (z. B. weil der Browser beendet wird), zeigt ein zweiter Marker (`○ Wechsel läuft (FliptheBar)`) das Ziel an, und die Erweiterung schließt den Wechsel später korrekt ab.
 
 ## Installation im Browser (Entwicklermodus)
 
@@ -26,7 +27,7 @@ Klassische Bookmark-Bar-Switcher speichern die aktive Leiste lokal über die num
 
 - `manifest.json` – Erweiterungs-Konfiguration (Manifest V3, benötigt nur `bookmarks`)
 - `src/bookmarkManager.js` – Zustandslose, sync-sichere Umschalt- und Selbstheilungslogik
-- `src/background.js` – Service Worker für Initialisierung und Live-Update des Tooltips bei Sync-Änderungen
+- `src/background.js` – Service Worker für Initialisierung, Leistenwechsel und Live-Update des Tooltips bei Sync-Änderungen
 - `src/popup.html`, `src/popup.css`, `src/popup.js` – Popup-Benutzeroberfläche (inkl. Light-/Dark-Mode)
 - `icons/` – Erweiterungs-Icons (16×16, 48×48, 128×128)
 - `tests/bookmarkManager.test.mjs` – Automatisierte Unit-Tests inkl. Windows/Mac-Sync-Simulation

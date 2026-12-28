@@ -1,8 +1,4 @@
-import {
-  createBar,
-  getSwitcherState,
-  switchToBar,
-} from './bookmarkManager.js';
+import { createBar, getSwitcherState } from './bookmarkManager.js';
 
 const barListEl = document.getElementById('bar-list');
 const activeBarHeaderEl = document.getElementById('active-bar-header');
@@ -24,6 +20,21 @@ function showStatus(message, type = 'success') {
 function clearStatus() {
   statusBannerEl.textContent = '';
   statusBannerEl.className = 'status-banner hidden';
+}
+
+// Switching runs in the service worker so that closing the popup cannot interrupt it
+async function requestFromWorker(message) {
+  const response = await chrome.runtime.sendMessage(message);
+  if (!response?.ok) {
+    throw new Error(response?.error || 'Wechsel fehlgeschlagen.');
+  }
+  if (response.result.reason === 'busy') {
+    showStatus(
+      'Ein Wechsel ist noch nicht abgeschlossen. Bitte gleich noch einmal versuchen.',
+      'error'
+    );
+  }
+  return response.result;
 }
 
 function formatItemCount(count) {
@@ -150,10 +161,7 @@ async function handleSwitchBar(bar) {
   }
 
   try {
-    const result = await switchToBar(bar.id);
-    if (result.switched) {
-      chrome.runtime.sendMessage({ type: 'UPDATE_ACTION_TITLE' }).catch(() => {});
-    }
+    await requestFromWorker({ type: 'SWITCH_BAR', barId: bar.id });
   } catch (err) {
     showStatus(err.message || 'Wechsel fehlgeschlagen.', 'error');
   } finally {
@@ -195,6 +203,15 @@ createBarForm.addEventListener('submit', async (event) => {
   }
 });
 
-renderBars().catch((err) => {
+async function init() {
+  try {
+    await requestFromWorker({ type: 'RESUME_SWITCH' });
+  } catch (err) {
+    showStatus(err.message, 'error');
+  }
+  await renderBars();
+}
+
+init().catch((err) => {
   showStatus(err.message || 'Fehler beim Laden der Leisten.', 'error');
 });

@@ -1,6 +1,19 @@
-import { ensureInitialized, getSwitcherState } from './bookmarkManager.js';
+import {
+  ensureInitialized,
+  getSwitcherState,
+  resumeInterruptedSwitch,
+  switchToBar,
+} from './bookmarkManager.js';
 
 let titleUpdateTimer = null;
+let switchQueue = Promise.resolve();
+
+// Runs switch operations one after another, independent of the popup's lifetime
+function enqueueSwitch(task) {
+  const result = switchQueue.then(task);
+  switchQueue = result.catch(() => {});
+  return result;
+}
 
 async function updateActionTitle() {
   try {
@@ -28,6 +41,7 @@ function scheduleTitleUpdate() {
 chrome.runtime.onInstalled.addListener(async () => {
   try {
     await ensureInitialized();
+    await enqueueSwitch(() => resumeInterruptedSwitch());
     await updateActionTitle();
   } catch (err) {
     console.error('Fehler bei der Initialisierung:', err);
@@ -37,6 +51,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 chrome.runtime.onStartup.addListener(async () => {
   try {
     await ensureInitialized();
+    await enqueueSwitch(() => resumeInterruptedSwitch());
     await updateActionTitle();
   } catch (err) {
     console.error('Fehler beim Start:', err);
@@ -50,10 +65,20 @@ chrome.bookmarks.onMoved.addListener(scheduleTitleUpdate);
 chrome.bookmarks.onChanged.addListener(scheduleTitleUpdate);
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === 'UPDATE_ACTION_TITLE') {
-    updateActionTitle()
-      .then(() => sendResponse({ ok: true }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
+  let task;
+  if (message?.type === 'SWITCH_BAR') {
+    task = () => switchToBar(message.barId);
+  } else if (message?.type === 'RESUME_SWITCH') {
+    task = () => resumeInterruptedSwitch();
+  } else {
+    return;
   }
+
+  enqueueSwitch(task)
+    .then(async (result) => {
+      await updateActionTitle();
+      sendResponse({ ok: true, result });
+    })
+    .catch((err) => sendResponse({ ok: false, error: err.message }));
+  return true;
 });

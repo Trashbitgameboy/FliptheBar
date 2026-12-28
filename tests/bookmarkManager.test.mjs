@@ -6,10 +6,14 @@ import {
   ACTIVE_MARKER_URL,
   CONTAINER_FOLDER_NAME,
   DEFAULT_BAR_NAME,
+  PENDING_MARKER_TITLE,
+  PENDING_MARKER_URL,
   createBar,
   ensureInitialized,
   getSwitcherState,
   isActiveMarker,
+  isInternalMarker,
+  resumeInterruptedSwitch,
   switchToBar,
 } from '../src/bookmarkManager.js';
 
@@ -284,4 +288,91 @@ test('backs up current bookmarks if active bar folder was deleted externally', a
   const backupBar = state.bars.find((b) => b.title.includes('Gesichert'));
   assert.ok(backupBar);
   assert.equal(backupBar.itemCount, 1);
+});
+
+/**
+ * Two bars with three items each; "Standard" is active. Every write is counted,
+ * and writes beyond failAfter throw, as if the browser had been closed.
+ */
+async function createInterruptibleSetup() {
+  const api = createMockBookmarksApi();
+  for (const title of ['S1', 'S2', 'S3']) {
+    await api.create({ parentId: '1', title, url: `https://${title}.example` });
+  }
+  const { activeBarId: standardId } = await ensureInitialized(api);
+  const work = await createBar('Arbeit', api);
+  const other = await createBar('Privat', api);
+  for (const title of ['A1', 'A2', 'A3']) {
+    await api.create({
+      parentId: work.id,
+      title,
+      url: `https://${title}.example`,
+    });
+  }
+
+  const control = { writes: 0, failAfter: Infinity };
+  for (const method of ['create', 'move', 'remove']) {
+    const original = api[method];
+    api[method] = async (...args) => {
+      if (control.writes >= control.failAfter) throw new Error('interrupted');
+      control.writes++;
+      return original(...args);
+    };
+  }
+
+  const titles = async (id) =>
+    (await api.getChildren(id))
+      .filter((c) => !isInternalMarker(c))
+      .map((c) => c.title);
+  return { api, control, titles, standardId, work, other };
+}
+
+test('an interruption after any single write never mixes two bars', async () => {
+  const dry = await createInterruptibleSetup();
+  await switchToBar(dry.work.id, dry.api);
+  const totalWrites = dry.control.writes;
+  assert.ok(totalWrites >= 9);
+
+  for (let failAfter = 0; failAfter < totalWrites; failAfter++) {
+    // Recovery on next start
+    const a = await createInterruptibleSetup();
+    a.control.failAfter = failAfter;
+    await assert.rejects(switchToBar(a.work.id, a.api), /interrupted/);
+    a.control.failAfter = Infinity;
+    const { resumed } = await resumeInterruptedSwitch(a.api);
+    assert.equal(resumed, failAfter > 0);
+    if (!resumed) await switchToBar(a.work.id, a.api);
+    assert.deepEqual(await a.titles('1'), ['A1', 'A2', 'A3']);
+    assert.deepEqual(await a.titles(a.standardId), ['S1', 'S2', 'S3']);
+    assert.deepEqual(await a.titles(a.work.id), []);
+    const markers = (await a.api.getChildren(a.work.id)).filter(
+      isInternalMarker
+    );
+    assert.equal(markers.length, 1);
+    assert.ok(isActiveMarker(markers[0]));
+
+    // Recovery when the user picks a third bar right away
+    const b = await createInterruptibleSetup();
+    b.control.failAfter = failAfter;
+    await assert.rejects(switchToBar(b.work.id, b.api), /interrupted/);
+    b.control.failAfter = Infinity;
+    await switchToBar(b.other.id, b.api);
+    assert.deepEqual(await b.titles('1'), []);
+    assert.deepEqual(await b.titles(b.standardId), ['S1', 'S2', 'S3']);
+    assert.deepEqual(await b.titles(b.work.id), ['A1', 'A2', 'A3']);
+  }
+});
+
+test('leaves a fresh pending switch alone, since another device may be running it', async () => {
+  const { api, titles, work, other } = await createInterruptibleSetup();
+  await api.create({
+    parentId: work.id,
+    title: PENDING_MARKER_TITLE,
+    url: PENDING_MARKER_URL,
+    dateAdded: Date.now(),
+  });
+
+  assert.equal((await resumeInterruptedSwitch(api)).reason, 'busy');
+  assert.equal((await switchToBar(other.id, api)).reason, 'busy');
+  assert.deepEqual(await titles('1'), ['S1', 'S2', 'S3']);
 });

@@ -3,6 +3,15 @@ export const DEFAULT_BAR_NAME = 'Standard';
 export const ACTIVE_MARKER_TITLE = '● Aktive Leiste (FliptheBar)';
 export const ACTIVE_MARKER_URL =
   'https://flipthebar.local/#active-bar-marker';
+export const PENDING_MARKER_TITLE = '○ Wechsel läuft (FliptheBar)';
+export const PENDING_MARKER_URL =
+  'https://flipthebar.local/#pending-switch-marker';
+
+/**
+ * A pending marker younger than this may belong to a switch that is still
+ * running on (or still syncing from) another device, so it is left alone.
+ */
+export const PENDING_GRACE_MS = 30_000;
 
 let switchInProgress = false;
 
@@ -11,6 +20,20 @@ let switchInProgress = false;
  */
 export function isActiveMarker(node) {
   return Boolean(node && node.url === ACTIVE_MARKER_URL);
+}
+
+/**
+ * Checks if a bookmark node marks the target of an unfinished switch.
+ */
+export function isPendingMarker(node) {
+  return Boolean(node && node.url === PENDING_MARKER_URL);
+}
+
+/**
+ * Checks if a bookmark node is any internal marker (i.e. not a user bookmark).
+ */
+export function isInternalMarker(node) {
+  return isActiveMarker(node) || isPendingMarker(node);
 }
 
 /**
@@ -121,7 +144,7 @@ async function resolveActiveBarFolder(
   for (const folder of barFolders) {
     const children = await bookmarksApi.getChildren(folder.id);
     const markers = children.filter(isActiveMarker);
-    const realItems = children.filter((c) => !isActiveMarker(c));
+    const realItems = children.filter((c) => !isInternalMarker(c));
 
     if (markers.length > 0) {
       // Remove duplicate markers inside the same folder, keeping newest
@@ -241,7 +264,9 @@ export async function getSwitcherState(bookmarksApi = chrome.bookmarks) {
     bookmarksApi.getChildren(bookmarksBarId),
   ]);
 
-  const visibleBarItems = currentBarChildren.filter((c) => !isActiveMarker(c));
+  const visibleBarItems = currentBarChildren.filter(
+    (c) => !isInternalMarker(c)
+  );
   const folders = containerChildren.filter((node) => !node.url);
 
   const bars = await Promise.all(
@@ -250,7 +275,7 @@ export async function getSwitcherState(bookmarksApi = chrome.bookmarks) {
       const realItems = isActive
         ? visibleBarItems
         : (await bookmarksApi.getChildren(folder.id)).filter(
-            (c) => !isActiveMarker(c)
+            (c) => !isInternalMarker(c)
           );
 
       return {
@@ -285,10 +310,104 @@ async function getFolderIfExists(id, bookmarksApi = chrome.bookmarks) {
 }
 
 /**
+ * Finds the pending marker of an unfinished switch. If several exist (sync race),
+ * keeps the newest and removes the others.
+ */
+async function findPendingSwitch(containerFolderId, bookmarksApi) {
+  const folders = (await bookmarksApi.getChildren(containerFolderId)).filter(
+    (node) => !node.url
+  );
+  const pending = [];
+  for (const folder of folders) {
+    const children = await bookmarksApi.getChildren(folder.id);
+    for (const marker of children.filter(isPendingMarker)) {
+      pending.push({ folder, marker });
+    }
+  }
+  pending.sort((a, b) => (b.marker.dateAdded || 0) - (a.marker.dateAdded || 0));
+  for (const { marker } of pending.slice(1)) {
+    await bookmarksApi.remove(marker.id);
+  }
+  return pending[0] ?? null;
+}
+
+function isWithinGracePeriod(marker) {
+  return Math.abs(Date.now() - (marker.dateAdded || 0)) < PENDING_GRACE_MS;
+}
+
+/**
+ * Carries out a switch whose target folder already holds the pending marker.
+ * The markers always tell which half is unfinished, so this can be re-run after
+ * an interruption at any point:
+ * - another folder is still marked active: the bar holds that folder's items
+ * - no other folder is marked active: the bar holds (part of) the target's items
+ */
+async function completeSwitch(targetFolder, activeBarId, bookmarksApi) {
+  const { bookmarksBarId } = await getSystemFolderIds(bookmarksApi);
+
+  if (activeBarId !== targetFolder.id) {
+    if (activeBarId) {
+      // Phase 1: put the bar's items back into the previously active folder
+      await moveRealItems(bookmarksBarId, activeBarId, bookmarksApi);
+      await removeActiveMarkers(activeBarId, bookmarksApi);
+    }
+
+    // Phase 2: move the target's items into the bar
+    await moveRealItems(targetFolder.id, bookmarksBarId, bookmarksApi);
+    await placeActiveMarker(targetFolder.id, bookmarksApi);
+  }
+
+  const children = await bookmarksApi.getChildren(targetFolder.id);
+  for (const marker of children.filter(isPendingMarker)) {
+    await bookmarksApi.remove(marker.id);
+  }
+}
+
+/**
+ * Appends all user items of one folder to another, preserving order and nesting.
+ */
+async function moveRealItems(fromId, toId, bookmarksApi) {
+  const items = (await bookmarksApi.getChildren(fromId)).filter(
+    (c) => !isInternalMarker(c)
+  );
+  let index = (await bookmarksApi.getChildren(toId)).length;
+  for (const item of items) {
+    await bookmarksApi.move(item.id, { parentId: toId, index: index++ });
+  }
+}
+
+/**
+ * Finishes a switch that was interrupted, e.g. because the browser was closed.
+ */
+export async function resumeInterruptedSwitch(bookmarksApi = chrome.bookmarks) {
+  if (switchInProgress) {
+    return { resumed: false, reason: 'busy' };
+  }
+
+  switchInProgress = true;
+  try {
+    const { containerFolderId, activeBarId } =
+      await ensureInitialized(bookmarksApi);
+    const pending = await findPendingSwitch(containerFolderId, bookmarksApi);
+    if (!pending) {
+      return { resumed: false, reason: 'nothing_pending' };
+    }
+    if (isWithinGracePeriod(pending.marker)) {
+      return { resumed: false, reason: 'busy' };
+    }
+    await completeSwitch(pending.folder, activeBarId, bookmarksApi);
+    return { resumed: true, activeBarId: pending.folder.id };
+  } finally {
+    switchInProgress = false;
+  }
+}
+
+/**
  * Switches the active Bookmarks Bar to targetBarId in a sync-safe manner.
  * Preserves all nested folder structures intact using native bookmark moves,
  * and updates the in-tree marker so all synced devices (Windows/Mac) immediately know
- * which bar is active.
+ * which bar is active. Before anything is moved, a pending marker is placed in the
+ * target folder so that an interrupted switch can be finished later.
  */
 export async function switchToBar(
   targetBarId,
@@ -300,9 +419,18 @@ export async function switchToBar(
 
   switchInProgress = true;
   try {
-    const { containerFolderId, activeBarId } =
+    let { containerFolderId, activeBarId } =
       await ensureInitialized(bookmarksApi);
-    const { bookmarksBarId } = await getSystemFolderIds(bookmarksApi);
+
+    // Finish an interrupted switch first, otherwise two bars would get mixed
+    const pending = await findPendingSwitch(containerFolderId, bookmarksApi);
+    if (pending) {
+      if (isWithinGracePeriod(pending.marker)) {
+        return { switched: false, reason: 'busy' };
+      }
+      await completeSwitch(pending.folder, activeBarId, bookmarksApi);
+      activeBarId = pending.folder.id;
+    }
 
     if (targetBarId === activeBarId) {
       return { switched: false, reason: 'already_active' };
@@ -313,76 +441,30 @@ export async function switchToBar(
       throw new Error('Die ausgewählte Lesezeichenleiste existiert nicht mehr.');
     }
 
-    // Determine where to store current Bookmarks Bar items
-    let destinationForCurrent = null;
-    if (activeBarId) {
-      const currentActiveFolder = await getFolderIfExists(
-        activeBarId,
-        bookmarksApi
-      );
-      if (
-        currentActiveFolder &&
-        currentActiveFolder.parentId === containerFolderId
-      ) {
-        destinationForCurrent = currentActiveFolder.id;
-      }
+    // Clean up any stray marker that shouldn't be in the visible bar
+    const { bookmarksBarId } = await getSystemFolderIds(bookmarksApi);
+    const barChildren = await bookmarksApi.getChildren(bookmarksBarId);
+    for (const child of barChildren.filter(isInternalMarker)) {
+      await bookmarksApi.remove(child.id);
     }
 
-    const currentBarChildren = await bookmarksApi.getChildren(bookmarksBarId);
-    const realCurrentItems = [];
-    for (const child of currentBarChildren) {
-      if (isActiveMarker(child)) {
-        // Clean up any stray marker that shouldn't be in the visible bar
-        await bookmarksApi.remove(child.id);
-      } else {
-        realCurrentItems.push(child);
-      }
-    }
-
-    // If no active folder is marked (e.g., user deleted the active folder manually)
+    // If no folder is marked active (e.g., user deleted the active folder manually)
     // and the bar is non-empty, back up current items into a dedicated folder.
-    if (!destinationForCurrent && realCurrentItems.length > 0) {
+    if (!activeBarId && barChildren.some((c) => !isInternalMarker(c))) {
       const backupFolder = await bookmarksApi.create({
         parentId: containerFolderId,
         title: `${DEFAULT_BAR_NAME} (Gesichert)`,
       });
-      destinationForCurrent = backupFolder.id;
+      await placeActiveMarker(backupFolder.id, bookmarksApi);
+      activeBarId = backupFolder.id;
     }
 
-    // Step 1: Remove active marker from previous active folder
-    if (destinationForCurrent) {
-      await removeActiveMarkers(destinationForCurrent, bookmarksApi);
-    }
-
-    // Step 2: Move current Bookmarks Bar items (including nested folders intact)
-    // into their bar folder, preserving order
-    if (destinationForCurrent && realCurrentItems.length > 0) {
-      const existingInDest = (
-        await bookmarksApi.getChildren(destinationForCurrent)
-      ).filter((c) => !isActiveMarker(c));
-      const offset = existingInDest.length;
-
-      for (let i = 0; i < realCurrentItems.length; i++) {
-        await bookmarksApi.move(realCurrentItems[i].id, {
-          parentId: destinationForCurrent,
-          index: offset + i,
-        });
-      }
-    }
-
-    // Step 3: Move target bar's real items (excluding any marker) into the Bookmarks Bar
-    const targetChildren = await bookmarksApi.getChildren(targetBarId);
-    let targetIndex = 0;
-    for (const child of targetChildren) {
-      if (isActiveMarker(child)) continue;
-      await bookmarksApi.move(child.id, {
-        parentId: bookmarksBarId,
-        index: targetIndex++,
-      });
-    }
-
-    // Step 4: Mark the target folder as active directly in the synced Bookmark tree
-    await placeActiveMarker(targetBarId, bookmarksApi);
+    await bookmarksApi.create({
+      parentId: targetFolder.id,
+      title: PENDING_MARKER_TITLE,
+      url: PENDING_MARKER_URL,
+    });
+    await completeSwitch(targetFolder, activeBarId, bookmarksApi);
 
     return {
       switched: true,
