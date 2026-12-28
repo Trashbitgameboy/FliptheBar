@@ -127,22 +127,11 @@ async function renderBars() {
 
     left.append(indicator, title);
 
-    const meta = document.createElement('span');
-    meta.className = 'bar-meta';
-
-    if (bar.isActive) {
-      const activeBadge = document.createElement('span');
-      activeBadge.className = 'badge-active';
-      activeBadge.textContent = 'Aktiv';
-      meta.appendChild(activeBadge);
-    }
-
     const countEl = document.createElement('span');
     countEl.className = 'item-count';
     countEl.textContent = formatItemCount(bar.itemCount);
-    meta.appendChild(countEl);
 
-    button.append(left, meta);
+    button.append(left, countEl);
 
     button.addEventListener('click', () => handleSwitchBar(bar));
 
