@@ -14,36 +14,32 @@
             src="../icons/icon.svg"
             alt="Flip the Bar"
             class="brand-icon"
-            width="28"
-            height="28"
+            width="20"
+            height="20"
           />
           <h1>Flip the Bar</h1>
           <span id="active-bar-header" class="header-active-pill hidden"></span>
         </div>
-        <div class="header-actions">
-          <button
-            id="open-manager-btn"
-            class="icon-btn"
-            type="button"
-            title="Ordner im Lesezeichen-Manager öffnen"
-            aria-label="Ordner im Lesezeichen-Manager öffnen"
+        <button
+          id="open-manager-btn"
+          class="icon-btn"
+          type="button"
+          title="Ordner im Lesezeichen-Manager öffnen"
+          aria-label="Ordner im Lesezeichen-Manager öffnen"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-            </svg>
-          </button>
-        </div>
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+          </svg>
+        </button>
       </header>
-
-      <div class="header-divider" aria-hidden="true"></div>
 
       <div id="status-banner" class="status-banner hidden" role="status"></div>
 
@@ -76,8 +72,7 @@
           </button>
         </form>
         <button id="show-create-btn" class="add-bar-btn" type="button">
-          <span class="add-plus" aria-hidden="true">+</span>
-          <span>Neue Leiste erstellen</span>
+          <span aria-hidden="true">+</span> Neue Leiste
         </button>
       </footer>
     </div>
