@@ -1,3 +1,5 @@
+![FliptheBar Banner](assets/banner.jpg)
+
 # FliptheBar (Sync-sicher für Windows & Mac)
 
 Eine schlanke Chrome-/Chromium-Erweiterung (Manifest V3), mit der du schnell und **sync-sicher zwischen Windows und Mac** verschiedene Lesezeichenleisten wechseln kannst – ohne dass Ordnerstrukturen verworfen oder Leisten vermischt werden.
