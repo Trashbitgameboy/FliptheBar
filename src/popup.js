@@ -5,6 +5,7 @@ import {
 } from './bookmarkManager.js';
 
 const barListEl = document.getElementById('bar-list');
+const activeBarHeaderEl = document.getElementById('active-bar-header');
 const statusBannerEl = document.getElementById('status-banner');
 const openManagerBtn = document.getElementById('open-manager-btn');
 const showCreateBtn = document.getElementById('show-create-btn');
@@ -70,6 +71,16 @@ function createFolderIcon() {
 async function renderBars() {
   const state = await getSwitcherState();
   currentContainerId = state.containerFolderId;
+
+  const activeBar = state.bars.find((b) => b.isActive);
+  if (activeBar) {
+    activeBarHeaderEl.textContent = activeBar.title;
+    activeBarHeaderEl.title = activeBar.title;
+    activeBarHeaderEl.classList.remove('hidden');
+  } else {
+    activeBarHeaderEl.textContent = '';
+    activeBarHeaderEl.classList.add('hidden');
+  }
 
   barListEl.innerHTML = '';
 
@@ -142,7 +153,6 @@ async function handleSwitchBar(bar) {
     const result = await switchToBar(bar.id);
     if (result.switched) {
       chrome.runtime.sendMessage({ type: 'UPDATE_ACTION_TITLE' }).catch(() => {});
-      showStatus(`Gewechselt zu „${result.activeBarTitle}“`, 'success');
     }
   } catch (err) {
     showStatus(err.message || 'Wechsel fehlgeschlagen.', 'error');
@@ -176,10 +186,9 @@ createBarForm.addEventListener('submit', async (event) => {
   clearStatus();
 
   try {
-    const created = await createBar(newBarInput.value);
+    await createBar(newBarInput.value);
     createBarForm.classList.add('hidden');
     showCreateBtn.classList.remove('hidden');
-    showStatus(`Leiste „${created.title}“ erstellt`, 'success');
     await renderBars();
   } catch (err) {
     showStatus(err.message || 'Leiste konnte nicht erstellt werden.', 'error');
